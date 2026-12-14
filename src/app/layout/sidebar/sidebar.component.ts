@@ -1,0 +1,6 @@
+// Navigation latérale et accès aux fonctions selon le rôle.
+import { Component, inject, computed } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { AuthService } from '../../core/services/auth.service';
+@Component({ selector: 'app-sidebar', standalone: true, imports: [RouterLink, RouterLinkActive], template: `<aside><a class="brand" routerLink="/dashboard">◈ UniTask</a><p class="nav-label">ESPACE DE TRAVAIL</p><a routerLink="/dashboard" routerLinkActive="active">▦ Tableau de bord</a><a routerLink="/requests" routerLinkActive="active">▤ Mes demandes</a><a routerLink="/requests/new" routerLinkActive="active">＋ Nouvelle demande</a>@if(auth.hasRole(['ADMIN'])){<p class="nav-label">ADMINISTRATION</p><a routerLink="/admin/types" routerLinkActive="active">⚙ Types de demandes</a>}<div class="profile"><b>{{name()}}</b><small>{{auth.user()?.role}}</small><button (click)="logout()">Se déconnecter ↗</button></div></aside>` })
+export class SidebarComponent { auth=inject(AuthService); router=inject(Router); name=computed(()=>this.auth.user()?.firstName+' '+this.auth.user()?.lastName); logout(){this.auth.logout(); void this.router.navigate(['/login']);} }

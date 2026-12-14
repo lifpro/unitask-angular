@@ -1,0 +1,21 @@
+# Dépendances
+/node_modules
+
+# Build et cache Angular
+/dist
+/.angular
+
+# Journaux
+*.log
+
+# Environnement local
+.env
+.env.*
+
+# Système et éditeurs
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
