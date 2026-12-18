@@ -6,7 +6,7 @@
 // Analogie : le ticket de pressing. On vous rendra UNE chemise, une seule fois.
 //
 // La directive ajoute un comportement à n'importe quel élément, sans toucher à son HTML :
-// @HostListener-like via host: { '(click)': ... } et attributs ARIA via host binding.
+// le clic est écouté dans host: { '(click)': ... }, et l'état ARIA y est lié aussi.
 import { Directive, input, output, signal } from '@angular/core';
 
 @Directive({
