@@ -1,3 +1,68 @@
-// Liste, recherche et filtre client. Pour de gros volumes, implémenter pagination côté API.
-import {Component,inject,OnInit,signal,computed} from '@angular/core'; import {DatePipe} from '@angular/common'; import {RouterLink} from '@angular/router'; import {RequestService} from '../../core/services/request.service'; import {AuthService} from '../../core/services/auth.service'; import {UniversityRequest} from '../../core/models';
-@Component({standalone:true,imports:[DatePipe,RouterLink],template:`<div class="heading"><div><small>SUIVI ADMINISTRATIF</small><h1>Demandes</h1><p>Consultez les dossiers et leur statut.</p></div><a class="primary linkbtn" routerLink="/requests/new">＋ Nouvelle demande</a></div><section class="panel"><div class="filters"><input placeholder="Rechercher référence ou objet..." [value]="query()" (input)="query.set($any($event.target).value)"><select [value]="status()" (change)="status.set($any($event.target).value)"><option value="ALL">Tous les statuts</option><option value="SUBMITTED">Soumise</option><option value="IN_REVIEW">En traitement</option><option value="APPROVED">Approuvée</option><option value="REJECTED">Rejetée</option><option value="COMPLETED">Terminée</option></select></div>@if(loading()){<p class="empty">Chargement...</p>}@else if(filtered().length===0){<p class="empty">Aucun résultat.</p>}@else{<div class="table-scroll"><table><thead><tr><th>Référence</th><th>Objet</th><th>Type</th><th>Date</th><th>Statut</th><th></th></tr></thead><tbody>@for(x of filtered();track x.id){<tr><td>{{x.reference}}</td><td>{{x.subject}}</td><td>{{x.typeName}}</td><td>{{x.createdAt|date:'dd/MM/yyyy'}}</td><td><span class="badge" [class]="x.status.toLowerCase()">{{label(x.status)}}</span></td><td><a [routerLink]="['/requests',x.id]">Détails →</a></td></tr>}</tbody></table></div>}<p class="foot">{{filtered().length}} demande(s)</p></section>`}) export class RequestsComponent implements OnInit {service=inject(RequestService);auth=inject(AuthService);items=signal<UniversityRequest[]>([]);loading=signal(true);query=signal('');status=signal('ALL');filtered=computed(()=>this.items().filter(x=>(this.status()==='ALL'||x.status===this.status())&&(!this.query()||(x.reference+' '+x.subject).toLowerCase().includes(this.query().toLowerCase()))));ngOnInit(){(this.auth.hasRole(['ADMIN'])?this.service.all():(this.auth.hasRole(['AGENT'])?this.service.assigned():this.service.mine())).subscribe({next:v=>{this.items.set(v);this.loading.set(false);},error:()=>this.loading.set(false)});}label(s:string){return ({SUBMITTED:'Soumise',IN_REVIEW:'En traitement',APPROVED:'Approuvée',REJECTED:'Rejetée',COMPLETED:'Terminée'} as Record<string,string>)[s]??s;}}
+// Liste avec recherche et filtre : l'état (liste, filtres, résultat filtré)
+// vit dans le RequestStore. Si l'on quitte la page et qu'on revient,
+// les filtres saisis sont conservés : c'est l'intérêt d'un état partagé.
+// La recherche est « debouncée » dans le store (Signal → Observable → Signal).
+import { Component, OnInit, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { STATUSES } from '../../core/models';
+import { RequestStore, StatusFilter } from '../../core/stores/request.store';
+import { StatusLabelPipe } from '../../shared/pipes/status-label.pipe';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { RequestTableComponent } from '../../shared/components/request-table/request-table.component';
+
+@Component({
+  imports: [RouterLink, StatusLabelPipe, PageHeaderComponent, EmptyStateComponent, RequestTableComponent],
+  template: `
+    <app-page-header kicker="SUIVI ADMINISTRATIF" title="Demandes" subtitle="Consultez les dossiers et leur statut.">
+      <a class="primary linkbtn" routerLink="/requests/new">＋ Nouvelle demande</a>
+    </app-page-header>
+
+    <section class="panel">
+      <div class="filters">
+        <label class="sr-only" for="search">Rechercher</label>
+        <input
+          id="search"
+          placeholder="Rechercher référence ou objet..."
+          [value]="store.query()"
+          (input)="store.query.set($any($event.target).value)"
+        />
+        <label class="sr-only" for="status">Statut</label>
+        <select id="status" [value]="store.status()" (change)="setStatus($any($event.target).value)">
+          <option value="ALL">Tous les statuts</option>
+          @for (s of statuses; track s) {
+            <option [value]="s">{{ s | statusLabel }}</option>
+          }
+        </select>
+        <button type="button" class="ghost-btn" (click)="store.load(true)" [disabled]="store.loading()">
+          ↻ Actualiser
+        </button>
+      </div>
+
+      @if (store.loading()) {
+        <app-empty-state message="Chargement..." />
+      } @else if (store.error(); as error) {
+        <p class="error">{{ error }}</p>
+      } @else if (store.filtered().length === 0) {
+        <app-empty-state message="Aucun résultat.">
+          <button type="button" class="ghost-btn" (click)="store.resetFilters()">Effacer les filtres</button>
+        </app-empty-state>
+      } @else {
+        <app-request-table [requests]="store.filtered()" />
+      }
+      <p class="foot">{{ store.filtered().length }} demande(s) sur {{ store.total() }}</p>
+    </section>
+  `,
+})
+export class RequestsComponent implements OnInit {
+  protected readonly store = inject(RequestStore);
+  protected readonly statuses = STATUSES;
+
+  ngOnInit(): void {
+    this.store.load();
+  }
+
+  protected setStatus(value: string): void {
+    this.store.status.set(value as StatusFilter);
+  }
+}

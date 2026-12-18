@@ -1,3 +1,58 @@
-// Tableau de bord : Signals pour l'état de l'écran, RxJS pour le flux HTTP.
-import {Component,inject,OnInit,signal,computed} from '@angular/core'; import {DatePipe} from '@angular/common'; import {RouterLink} from '@angular/router'; import {RequestService} from '../../core/services/request.service'; import {UniversityRequest} from '../../core/models'; import {AuthService} from '../../core/services/auth.service';
-@Component({standalone:true,imports:[DatePipe,RouterLink],template:`<div class="heading"><div><small>VUE D'ENSEMBLE</small><h1>Tableau de bord</h1><p>Bonjour {{auth.user()?.firstName}}, voici vos démarches.</p></div><a class="primary linkbtn" routerLink="/requests/new">＋ Nouvelle demande</a></div><div class="stats"><article><small>Total des demandes</small><strong>{{items().length}}</strong></article><article><small>En cours</small><strong>{{pending()}}</strong></article><article><small>Terminées / approuvées</small><strong>{{done()}}</strong></article></div><section class="panel"><div class="panel-title"><h2>Demandes récentes</h2><a routerLink="/requests">Tout afficher →</a></div>@if(loading()){<p class="empty">Chargement...</p>}@else if(items().length===0){<p class="empty">Aucune demande. Créez votre première demande.</p>}@else{<div class="table-scroll"><table><thead><tr><th>Référence</th><th>Objet</th><th>Type</th><th>Date</th><th>Statut</th><th></th></tr></thead><tbody>@for(x of recent();track x.id){<tr><td>{{x.reference}}</td><td>{{x.subject}}</td><td>{{x.typeName}}</td><td>{{x.createdAt|date:'dd/MM/yyyy'}}</td><td><span class="badge" [class]="x.status.toLowerCase()">{{label(x.status)}}</span></td><td><a [routerLink]="['/requests',x.id]">Détails</a></td></tr>}</tbody></table></div>}</section>`}) export class DashboardComponent implements OnInit {service=inject(RequestService);auth=inject(AuthService);items=signal<UniversityRequest[]>([]);loading=signal(true);recent=computed(()=>this.items().slice(0,5));pending=computed(()=>this.items().filter(x=>['SUBMITTED','IN_REVIEW'].includes(x.status)).length);done=computed(()=>this.items().filter(x=>['APPROVED','COMPLETED'].includes(x.status)).length);ngOnInit(){const call=this.auth.hasRole(['ADMIN'])?this.service.all():(this.auth.hasRole(['AGENT'])?this.service.assigned():this.service.mine());call.subscribe({next:v=>{this.items.set(v);this.loading.set(false);},error:()=>this.loading.set(false)});}label(s:string){return ({SUBMITTED:'Soumise',IN_REVIEW:'En traitement',APPROVED:'Approuvée',REJECTED:'Rejetée',COMPLETED:'Terminée'} as Record<string,string>)[s]??s;}}
+// Tableau de bord : il ne charge plus rien lui-même.
+// Il LIT le RequestStore (signaux + computed) et assemble des composants partagés.
+// Comparer avec la version précédente : plus de signal local, plus de calcul
+// de statistiques, plus de tableau copié-collé.
+import { Component, OnInit, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/services/auth.service';
+import { RequestStore } from '../../core/stores/request.store';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import { StatCardComponent } from '../../shared/components/stat-card/stat-card.component';
+import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { RequestTableComponent } from '../../shared/components/request-table/request-table.component';
+
+@Component({
+  imports: [RouterLink, PageHeaderComponent, StatCardComponent, EmptyStateComponent, RequestTableComponent],
+  template: `
+    <app-page-header
+      kicker="VUE D'ENSEMBLE"
+      title="Tableau de bord"
+      [subtitle]="'Bonjour ' + (auth.user()?.firstName ?? '') + ', voici vos démarches.'"
+    >
+      <a class="primary linkbtn" routerLink="/requests/new">＋ Nouvelle demande</a>
+    </app-page-header>
+
+    <div class="stats">
+      <app-stat-card label="Total des demandes" [value]="store.total()" />
+      <app-stat-card label="En cours" [value]="store.pending()" hint="Soumises ou en traitement" />
+      <app-stat-card label="Terminées / approuvées" [value]="store.done()" />
+    </div>
+
+    <section class="panel">
+      <div class="panel-title">
+        <h2>Demandes récentes</h2>
+        <a routerLink="/requests">Tout afficher →</a>
+      </div>
+      @if (store.loading()) {
+        <app-empty-state message="Chargement..." />
+      } @else if (store.error(); as error) {
+        <p class="error">{{ error }}</p>
+      } @else if (store.total() === 0) {
+        <app-empty-state message="Aucune demande pour l'instant.">
+          <a routerLink="/requests/new">Créer ma première demande</a>
+        </app-empty-state>
+      } @else {
+        <app-request-table [requests]="store.recent()" linkLabel="Détails" />
+      }
+    </section>
+  `,
+})
+export class DashboardComponent implements OnInit {
+  protected readonly store = inject(RequestStore);
+  protected readonly auth = inject(AuthService);
+
+  ngOnInit(): void {
+    // Le store ne refait pas l'appel si les données sont déjà là.
+    this.store.load();
+  }
+}

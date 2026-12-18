@@ -1,3 +1,97 @@
 // Formulaire Reactive Forms : contrôles, validateurs, état de soumission.
-import {Component,inject,OnInit,signal} from '@angular/core'; import {FormBuilder,ReactiveFormsModule,Validators} from '@angular/forms'; import {Router,RouterLink} from '@angular/router'; import {RequestService} from '../../core/services/request.service'; import {RequestType} from '../../core/models';
-@Component({standalone:true,imports:[ReactiveFormsModule,RouterLink],template:`<div class="heading"><div><small>NOUVEAU DOSSIER</small><h1>Déposer une demande</h1><p>Complétez les informations ci-dessous.</p></div><a routerLink="/requests">← Retour</a></div><section class="panel form-panel"><form [formGroup]="form" (ngSubmit)="submit()"><label>Objet *</label><input formControlName="subject" placeholder="Ex. Attestation de scolarité"><label>Type de demande *</label><select formControlName="typeId"><option [ngValue]="null">Sélectionner un type</option>@for(t of types();track t.id){<option [ngValue]="t.id">{{t.name}}</option>}</select><label>Description détaillée *</label><textarea rows="6" formControlName="description" placeholder="Expliquez votre demande..."></textarea>@if(error()){<p class="error">{{error()}}</p>}<div class="actions"><a routerLink="/requests">Annuler</a><button class="primary" [disabled]="form.invalid||saving()">{{saving()?'Envoi...':'Soumettre la demande →'}}</button></div></form></section>`}) export class RequestFormComponent implements OnInit {fb=inject(FormBuilder);service=inject(RequestService);router=inject(Router);types=signal<RequestType[]>([]);saving=signal(false);error=signal('');form=this.fb.nonNullable.group({subject:['',[Validators.required,Validators.maxLength(180)]],typeId:this.fb.control<number|null>(null,Validators.required),description:['',Validators.required]});ngOnInit(){this.service.types().subscribe({next:v=>this.types.set(v.filter(x=>x.active)),error:()=>this.error.set('Chargement des types impossible.')});}submit(){if(this.form.invalid)return;const v=this.form.getRawValue();if(v.typeId===null)return;this.saving.set(true);this.service.create({subject:v.subject,description:v.description,typeId:v.typeId}).subscribe({next:r=>{this.saving.set(false);void this.router.navigate(['/requests',r.id]);},error:e=>{this.saving.set(false);this.error.set(e.error?.message??'Création impossible.');}});}}
+//
+// Cas d'utilisation illustrés ici :
+// - OBSERVABLE → SIGNAL : toSignal(activeTypes$) transforme le flux mis en cache
+//   par le service (shareReplay) en signal lisible dans le template.
+// - STORE : la demande créée est ajoutée au RequestStore (upsert) ;
+//   la liste et le tableau de bord l'affichent sans nouvel appel HTTP.
+// - DIRECTIVE : appAutofocus place le curseur dans le premier champ.
+import { Component, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { catchError, finalize, of } from 'rxjs';
+import { RequestService } from '../../core/services/request.service';
+import { RequestStore } from '../../core/stores/request.store';
+import { RequestType } from '../../core/models';
+import { AutofocusDirective } from '../../shared/directives/autofocus.directive';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+
+@Component({
+  imports: [ReactiveFormsModule, RouterLink, AutofocusDirective, PageHeaderComponent],
+  template: `
+    <app-page-header kicker="NOUVEAU DOSSIER" title="Déposer une demande" subtitle="Complétez les informations ci-dessous.">
+      <a routerLink="/requests">← Retour</a>
+    </app-page-header>
+
+    <section class="panel form-panel">
+      <form [formGroup]="form" (ngSubmit)="submit()">
+        <label for="subject">Objet *</label>
+        <input id="subject" appAutofocus formControlName="subject" placeholder="Ex. Attestation de scolarité" />
+
+        <label for="type">Type de demande *</label>
+        <select id="type" formControlName="typeId">
+          <option [ngValue]="null">Sélectionner un type</option>
+          @for (t of types(); track t.id) {
+            <option [ngValue]="t.id">{{ t.name }}</option>
+          }
+        </select>
+
+        <label for="description">Description détaillée *</label>
+        <textarea id="description" rows="6" formControlName="description" placeholder="Expliquez votre demande..."></textarea>
+
+        @if (error()) {
+          <p class="error" role="alert">{{ error() }}</p>
+        }
+        <div class="actions">
+          <a routerLink="/requests">Annuler</a>
+          <button class="primary" [disabled]="form.invalid || saving()">
+            {{ saving() ? 'Envoi...' : 'Soumettre la demande →' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  `,
+})
+export class RequestFormComponent {
+  private fb = inject(FormBuilder);
+  private service = inject(RequestService);
+  private store = inject(RequestStore);
+  private router = inject(Router);
+
+  protected readonly saving = signal(false);
+  protected readonly error = signal('');
+
+  protected readonly types = toSignal(
+    this.service.activeTypes$.pipe(
+      catchError(() => {
+        this.error.set('Chargement des types impossible.');
+        return of([] as RequestType[]);
+      })
+    ),
+    { initialValue: [] as RequestType[] }
+  );
+
+  protected readonly form = this.fb.nonNullable.group({
+    subject: ['', [Validators.required, Validators.maxLength(180)]],
+    typeId: this.fb.control<number | null>(null, Validators.required),
+    description: ['', Validators.required],
+  });
+
+  submit(): void {
+    if (this.form.invalid) return;
+    const v = this.form.getRawValue();
+    if (v.typeId === null) return;
+    this.saving.set(true);
+    this.service
+      .create({ subject: v.subject, description: v.description, typeId: v.typeId })
+      .pipe(finalize(() => this.saving.set(false)))
+      .subscribe({
+        next: created => {
+          this.store.upsert(created);
+          void this.router.navigate(['/requests', created.id]);
+        },
+        error: e => this.error.set(e.error?.message ?? 'Création impossible.'),
+      });
+  }
+}

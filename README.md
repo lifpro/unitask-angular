@@ -24,12 +24,14 @@ src/app/
 ├── core/
 │   ├── guards/
 │   ├── interceptors/
+│   ├── models/
 │   ├── services/
-│   └── models/
+│   └── stores/          # état partagé (RequestStore)
 ├── shared/
-│   ├── components/
-│   ├── directives/
-│   └── pipes/
+│   ├── components/      # page-header, status-badge, stat-card, empty-state,
+│   │                    # request-table, confirm-dialog
+│   ├── directives/      # appAutofocus, appCopy, *appHasRole
+│   └── pipes/           # statusLabel, timeAgo, truncate
 ├── features/
 │   ├── auth/
 │   ├── dashboard/
@@ -43,10 +45,24 @@ src/app/
 └── app.routes.ts
 ```
 
-- `core` : services, modèles, guards et intercepteurs transversaux.
+- `core` : services, modèles, guards, intercepteurs et stores transversaux.
 - `shared` : composants, directives et pipes réutilisables.
 - `features` : écrans regroupés par fonctionnalité métier.
 - `layout` : structure commune des pages privées, en-tête et barre latérale.
+
+## Cas d'utilisation pédagogiques
+
+Le projet illustre les notions du cours dans du code réel. Le détail, fichier par fichier, est dans [docs/CAS_UTILISATION.md](docs/CAS_UTILISATION.md).
+
+| Notion | Exemple principal |
+|---|---|
+| Store | `core/stores/request.store.ts` : état partagé par le tableau de bord, la liste, le détail et le formulaire |
+| Signal | `signal`, `computed`, `effect`, `input()`/`output()`, `toSignal`/`toObservable` |
+| Observable | cache `shareReplay`, `switchMap` + `forkJoin` sur le détail, recherche `debounceTime` |
+| Promise | `ConfirmService.ask()`, copie dans le presse-papiers, `firstValueFrom` dans l'administration |
+| Pipes | `statusLabel`, `timeAgo`, `truncate` |
+| Directives | `appAutofocus` (attribut), `appCopy` (attribut + Promise), `*appHasRole` (structurelle) |
+| Composants partagés | `app-page-header`, `app-status-badge`, `app-stat-card`, `app-empty-state`, `app-request-table`, `app-confirm-dialog` |
 
 ## Configuration API
 Modifier `src/environments/environment.ts` si l'URL change. Le backend doit autoriser CORS depuis `http://localhost:4200`.
@@ -62,38 +78,4 @@ Inscription/connexion, tableau de bord, liste avec recherche et filtre, créatio
 - Les opérations d'administration et de traitement sont aussi protégées par Spring Security ; ne pas se fier uniquement à l'interface.
 
 Les extraits de code contiennent des commentaires pédagogiques pour expliquer les choix d'architecture et les notions du cours. Exécuter `npm install` puis `npm run build` et tester avec l'API réelle avant toute utilisation.
-
-
-## Architecture Angular du cours
-
-Le code suit l’architecture enseignée :
-
-```text
-src/app/
-├── core/
-│   ├── guards/
-│   ├── interceptors/
-│   ├── services/
-│   └── models/
-├── shared/
-│   ├── components/
-│   ├── directives/
-│   └── pipes/
-├── features/
-│   ├── auth/
-│   ├── dashboard/
-│   ├── requests/
-│   └── administration/
-├── layout/
-│   ├── header/
-│   └── sidebar/
-├── app.component.ts
-├── app.config.ts
-└── app.routes.ts
-```
-
-- `core` : services métier, modèles, guards et intercepteurs transversaux.
-- `shared` : futurs composants, directives et pipes communs.
-- `features` : écrans regroupés par fonctionnalité.
-- `layout` : structure privée commune, en-tête et navigation latérale.
 
