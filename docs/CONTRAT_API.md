@@ -7,4 +7,4 @@ Base URL : `http://localhost:8080/api`
 - `GET /requests/{id}`, `GET /requests/{id}/comments`, `POST /requests/{id}/comments`.
 - `PATCH /requests/{id}/status` : `{status}`.
 - `POST /request-types`, `DELETE /request-types/{id}`.
-Les appels privés transmettent `Authorization: Bearer <token>` via l'intercepteur. Les modèles TypeScript sont dans `src/app/core/models.ts`.
+Les appels privés transmettent `Authorization: Bearer <token>` via l'intercepteur. Les modèles TypeScript sont dans `src/app/core/models/index.ts`.
